@@ -1,10 +1,11 @@
 package com.example.backend.student.repository;
 
 import java.util.List;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.backend.student.domain.EducationLevel;
-import com.example.backend.student.domain.SeatPeriod;
 import com.example.backend.student.domain.Volunteer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -33,7 +34,7 @@ public class VolunteerRepository {
                         resultSet.getObject("seat_col", Integer.class);
 
                 return new Volunteer.SeatAssignment(
-                        SeatPeriod.valueOf(resultSet.getString("period")),
+                        resultSet.getString("period"),
                         new Volunteer.Seat(seatRow, seatCol)
                 );
             };
@@ -130,7 +131,7 @@ public class VolunteerRepository {
             jdbcTemplate.update(
                     seatSql,
                     volunteer.getId(),
-                    assignment.getPeriod().name(),
+                    assignment.getPeriod(),
                     assignment.getSeat().getRow(),
                     assignment.getSeat().getCol()
             );
@@ -216,23 +217,68 @@ public class VolunteerRepository {
     }
 
     @Transactional
-    public void updateSeat(Integer id, SeatPeriod period, Integer row, Integer col) {
-        String deleteSql = """
-            DELETE FROM volunteer_seat
-            WHERE volunteer_id = ? AND period = ?
+    public boolean updateSeat(
+            Integer id,
+            String period,
+            Integer row,
+            Integer col,
+            OffsetDateTime clientModifiedAt,
+            UUID operationId
+    ) {
+        String syncStateSql = """
+            INSERT INTO volunteer_seat_sync_state (
+                volunteer_id,
+                period,
+                seat_row,
+                seat_col,
+                client_modified_at,
+                operation_id
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (volunteer_id, period)
+            DO UPDATE SET
+                seat_row = EXCLUDED.seat_row,
+                seat_col = EXCLUDED.seat_col,
+                client_modified_at = EXCLUDED.client_modified_at,
+                operation_id = EXCLUDED.operation_id
+            WHERE (
+                volunteer_seat_sync_state.client_modified_at,
+                volunteer_seat_sync_state.operation_id
+            ) < (EXCLUDED.client_modified_at, EXCLUDED.operation_id)
             """;
 
-        jdbcTemplate.update(deleteSql, id, period.name());
+        int stateUpdated = jdbcTemplate.update(
+                syncStateSql,
+                id,
+                period,
+                row,
+                col,
+                clientModifiedAt,
+                operationId
+        );
+        if (stateUpdated == 0) {
+            return false;
+        }
 
-        if (row == null || col == null) {
-            return;
+        if (row == null && col == null) {
+            jdbcTemplate.update(
+                    "DELETE FROM volunteer_seat WHERE volunteer_id = ? AND period = ?",
+                    id,
+                    period
+            );
+            return true;
         }
 
         String insertSql = """
             INSERT INTO volunteer_seat (volunteer_id, period, seat_row, seat_col)
             VALUES (?, ?, ?, ?)
+            ON CONFLICT (volunteer_id, period)
+            DO UPDATE SET
+                seat_row = EXCLUDED.seat_row,
+                seat_col = EXCLUDED.seat_col
             """;
-
-        jdbcTemplate.update(insertSql, id, period.name(), row, col);
+        jdbcTemplate.update(insertSql, id, period, row, col);
+        return true;
     }
+
 }

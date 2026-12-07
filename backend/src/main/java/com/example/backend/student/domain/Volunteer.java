@@ -33,15 +33,15 @@ public class Volunteer {
     }
 
     public static class SeatAssignment {
-        private final SeatPeriod period;
+        private final String period;
         private final Seat seat;
 
-        public SeatAssignment(SeatPeriod period, Seat seat) {
+        public SeatAssignment(String period, Seat seat) {
             this.period = period;
             this.seat = seat;
         }
 
-        public SeatPeriod getPeriod() {
+        public String getPeriod() {
             return period;
         }
 
@@ -94,7 +94,7 @@ public class Volunteer {
     public void addSeat(SeatAssignment seatAssignment) {
         boolean periodAlreadyExists = seats.stream()
                 .anyMatch(existingSeat ->
-                        existingSeat.getPeriod() == seatAssignment.getPeriod()
+                        existingSeat.getPeriod().equals(seatAssignment.getPeriod())
                 );
 
         if (periodAlreadyExists) {

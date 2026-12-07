@@ -18,6 +18,7 @@ public class DatabaseBackupRepository {
 
     public List<DatabaseBackupSheet> getBackupSheets() {
         return List.of(
+                queryTable("seat_period", "SELECT * FROM seat_period ORDER BY display_order, id"),
                 queryTable("volunteer", "SELECT * FROM volunteer ORDER BY id"),
                 queryTable(
                         "volunteer_seat",

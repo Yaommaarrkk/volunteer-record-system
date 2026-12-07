@@ -3,7 +3,9 @@ package com.example.backend.student.domain;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VolunteerTest {
 
@@ -16,7 +18,7 @@ class VolunteerTest {
 
         Volunteer.SeatAssignment assignment =
                 new Volunteer.SeatAssignment(
-                        SeatPeriod.YEAR_114_SECOND_SEMESTER,
+                        "YEAR_114_SECOND_SEMESTER",
                         seat
                 );
 
@@ -36,13 +38,13 @@ class VolunteerTest {
 
         Volunteer.SeatAssignment semesterSeat =
                 new Volunteer.SeatAssignment(
-                        SeatPeriod.YEAR_114_SECOND_SEMESTER,
+                        "YEAR_114_SECOND_SEMESTER",
                         new Volunteer.Seat(1, 2)
                 );
 
         Volunteer.SeatAssignment summerSeat =
                 new Volunteer.SeatAssignment(
-                        SeatPeriod.YEAR_115_SUMMER,
+                        "YEAR_115_SUMMER",
                         new Volunteer.Seat(3, 4)
                 );
 
@@ -54,12 +56,12 @@ class VolunteerTest {
         assertEquals(2, volunteer.getSeats().size());
 
         assertEquals(
-                SeatPeriod.YEAR_114_SECOND_SEMESTER,
+                "YEAR_114_SECOND_SEMESTER",
                 volunteer.getSeats().getFirst().getPeriod()
         );
 
         assertEquals(
-                SeatPeriod.YEAR_115_SUMMER,
+                "YEAR_115_SUMMER",
                 volunteer.getSeats().getLast().getPeriod()
         );
     }
@@ -71,13 +73,13 @@ class VolunteerTest {
 
         Volunteer.SeatAssignment firstSeat =
                 new Volunteer.SeatAssignment(
-                        SeatPeriod.YEAR_114_SECOND_SEMESTER,
+                        "YEAR_114_SECOND_SEMESTER",
                         new Volunteer.Seat(1, 2)
                 );
 
         Volunteer.SeatAssignment duplicatePeriodSeat =
                 new Volunteer.SeatAssignment(
-                        SeatPeriod.YEAR_114_SECOND_SEMESTER,
+                        "YEAR_114_SECOND_SEMESTER",
                         new Volunteer.Seat(3, 4)
                 );
 
@@ -97,5 +99,24 @@ class VolunteerTest {
         );
 
         assertEquals(1, volunteer.getSeats().size());
+    }
+
+    @Test
+    void seatPeriod_shouldValidateConfiguredSeatBounds() {
+        SeatPeriod period = new SeatPeriod(
+                "YEAR_115_FIRST_SEMESTER_2",
+                "115上(二)",
+                "2026 Fall - Class 2",
+                0,
+                6,
+                1,
+                3,
+                "LEFT",
+                4
+        );
+
+        assertTrue(period.contains(0, 1));
+        assertTrue(period.contains(6, 3));
+        assertFalse(period.contains(7, 3));
     }
 }

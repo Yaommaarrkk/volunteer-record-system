@@ -82,7 +82,12 @@ public class SummaryRepository {
             FROM volunteer
             LEFT JOIN volunteer_seat
               ON volunteer_seat.volunteer_id = volunteer.id
-             AND volunteer_seat.period = 'YEAR_114_SECOND_SEMESTER'
+             AND volunteer_seat.period = (
+                 SELECT id
+                 FROM seat_period
+                 ORDER BY display_order, id
+                 LIMIT 1
+             )
             LEFT JOIN hour_record
               ON hour_record.volunteer_id = volunteer.id
             LEFT JOIN activity

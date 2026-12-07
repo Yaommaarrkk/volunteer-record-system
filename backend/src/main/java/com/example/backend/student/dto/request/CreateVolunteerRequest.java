@@ -1,7 +1,6 @@
 package com.example.backend.student.dto.request;
 
 import com.example.backend.student.domain.EducationLevel;
-import com.example.backend.student.domain.SeatPeriod;
 
 import java.util.List;
 
@@ -14,7 +13,7 @@ public record CreateVolunteerRequest(
         List<SeatAssignmentRequest> seats
 ) {
     public record SeatAssignmentRequest(
-            SeatPeriod period,
+            String period,
             SeatRequest seat
     ) {
     }

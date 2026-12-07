@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,8 +25,13 @@ import com.example.backend.student.dto.request.UpdateVolunteerBirthdayRequest;
 import com.example.backend.student.dto.request.UpdateVolunteerNameRequest;
 import com.example.backend.student.dto.request.UpdateVolunteerSeatRequest;
 import com.example.backend.student.repository.VolunteerRepository;
+import com.example.backend.student.repository.SeatPeriodRepository;
 import com.example.backend.common.dto.response.Response;
 import com.example.backend.common.util.ApiResponse;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -37,9 +43,14 @@ import com.example.backend.common.util.ApiResponse;
 public class VolunteerController {
 
     private final VolunteerRepository volunteerRepository;
+    private final SeatPeriodRepository seatPeriodRepository;
 
-    public VolunteerController(VolunteerRepository volunteerRepository) {
+    public VolunteerController(
+            VolunteerRepository volunteerRepository,
+            SeatPeriodRepository seatPeriodRepository
+    ) {
         this.volunteerRepository = volunteerRepository;
+        this.seatPeriodRepository = seatPeriodRepository;
     }
 
     @GetMapping("/volunteer/{name}")
@@ -61,6 +72,11 @@ public class VolunteerController {
         return ResponseEntity.ok(
                 ApiResponse.success(volunteers)
         );
+    }
+
+    @GetMapping("/seat-periods")
+    public ResponseEntity<Response<List<SeatPeriod>>> getSeatPeriods() {
+        return ResponseEntity.ok(ApiResponse.success(seatPeriodRepository.getAll()));
     }
     
     @PostMapping("/volunteer")
@@ -91,6 +107,19 @@ public class VolunteerController {
             if (request.seats() != null) {
                 for (CreateVolunteerRequest.SeatAssignmentRequest assignment : request.seats()) {
                     if (assignment != null && assignment.seat() != null) {
+                        SeatPeriod period = seatPeriodRepository.findById(assignment.period());
+                        if (period == null) {
+                            return ResponseEntity
+                                    .status(HttpStatus.BAD_REQUEST)
+                                    .body(ApiResponse.fail("學期設定不存在"));
+                        }
+
+                        if (!period.contains(assignment.seat().row(), assignment.seat().col())) {
+                            return ResponseEntity
+                                    .status(HttpStatus.BAD_REQUEST)
+                                    .body(ApiResponse.fail("座位資料超出可選範圍"));
+                        }
+
                         volunteer.addSeat(
                                 new Volunteer.SeatAssignment(
                                         assignment.period(),
@@ -228,17 +257,25 @@ public class VolunteerController {
     @PatchMapping("/volunteer/{id}/seat/{period}")
     public ResponseEntity<Response<Void>> updateVolunteerSeat(
             @PathVariable Integer id,
-            @PathVariable SeatPeriod period,
-            @RequestBody UpdateVolunteerSeatRequest request
+            @PathVariable String period,
+            @RequestBody UpdateVolunteerSeatRequest request,
+            @RequestHeader(value = "X-Offline-Operation-Id", required = false) UUID operationId,
+            @RequestHeader(value = "X-Client-Modified-At", required = false) OffsetDateTime clientModifiedAt
     ) {
         if (!volunteerRepository.existsById(id)) {
             return volunteerNotFound(id);
         }
 
+        SeatPeriod seatPeriod = seatPeriodRepository.findById(period);
+        if (seatPeriod == null) {
+            return ResponseEntity
+                    .status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.fail("學期設定不存在"));
+        }
 
         boolean isClearingSeat = request.row() == null && request.col() == null;
         boolean isValidSeat =
-                period.seatLayout().contains( // 計算是不是在座位表range內
+                seatPeriod.contains(
                         request.row(),
                         request.col()
                 );
@@ -249,7 +286,17 @@ public class VolunteerController {
                     .body(ApiResponse.fail("座位資料超出可選範圍"));
         }
 
-        volunteerRepository.updateSeat(id, period, request.row(), request.col());
+        boolean updated = volunteerRepository.updateSeat(
+                id,
+                period,
+                request.row(),
+                request.col(),
+                clientModifiedAt == null ? OffsetDateTime.now(ZoneOffset.UTC) : clientModifiedAt,
+                operationId == null ? UUID.randomUUID() : operationId
+        );
+        if (!updated) {
+            return ResponseEntity.ok(ApiResponse.success("已有較新的座位操作，保留較新結果", null));
+        }
         return ResponseEntity.ok(ApiResponse.success("修改座位成功", null));
     }
 

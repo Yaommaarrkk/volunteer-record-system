@@ -20,12 +20,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -73,7 +77,9 @@ public class HourRecordController {
 
     @PostMapping("/hour-record")
     public ResponseEntity<Response<Void>> createHourRecord(
-            @RequestBody CreateHourRecordRequest request
+            @RequestBody CreateHourRecordRequest request,
+            @RequestHeader(value = "X-Offline-Operation-Id", required = false) UUID operationId,
+            @RequestHeader(value = "X-Client-Modified-At", required = false) OffsetDateTime clientModifiedAt
     ) {
         if (request.activityId() == null || !hourRecordRepository.activityExists(request.activityId())) {
             return ResponseEntity
@@ -108,10 +114,27 @@ public class HourRecordController {
                     .body(ApiResponse.fail("參與學生資料不存在"));
         }
 
-        hourRecordRepository.insert(request, volunteerIds);
+        UUID effectiveOperationId = operationId == null ? UUID.randomUUID() : operationId;
+        int insertedRows = hourRecordRepository.insert(
+                request,
+                volunteerIds,
+                effectiveOperationId,
+                clientModifiedAt == null ? OffsetDateTime.now(ZoneOffset.UTC) : clientModifiedAt
+        );
+        if (insertedRows < 0) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.fail("操作識別碼已用於不同的時數紀錄"));
+        }
+
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(ApiResponse.success("已新增 " + volunteerIds.size() + " 筆學生時數紀錄", null));
+                .body(ApiResponse.success(
+                        insertedRows == 0
+                                ? "此時數紀錄已同步，未重複新增"
+                                : "已新增 " + insertedRows + " 筆學生時數紀錄",
+                        null
+                ));
     }
 
     @GetMapping("/hour-records")

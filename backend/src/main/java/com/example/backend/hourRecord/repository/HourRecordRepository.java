@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Collections;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Repository
 public class HourRecordRepository {
@@ -75,7 +77,7 @@ public class HourRecordRepository {
                 volunteer.name AS volunteer_name,
                 hour_record.hours,
                 hour_record.note,
-                hour_record.created_at
+                COALESCE(hour_record.client_created_at, hour_record.created_at) AS created_at
             FROM hour_record
             JOIN activity ON activity.id = hour_record.activity_id
             JOIN activity_type_color
@@ -110,7 +112,10 @@ public class HourRecordRepository {
         params.add(limit);
         params.add(offset);
 
-        sql.append(" ORDER BY hour_record.created_at DESC, hour_record.id DESC ");
+        sql.append("""
+             ORDER BY COALESCE(hour_record.client_created_at, hour_record.created_at) DESC,
+                      hour_record.id DESC
+            """);
         sql.append(" LIMIT ? OFFSET ?");
 
 
@@ -152,7 +157,26 @@ public class HourRecordRepository {
     }
 
     @Transactional
-    public int insert(CreateHourRecordRequest request, List<Integer> volunteerIds) {
+    public int insert(
+            CreateHourRecordRequest request,
+            List<Integer> volunteerIds,
+            UUID operationId,
+            OffsetDateTime clientCreatedAt
+    ) {
+        List<Integer> existingVolunteerIds = jdbcTemplate.queryForList(
+                """
+                SELECT volunteer_id
+                FROM hour_record
+                WHERE client_mutation_id = ?
+                ORDER BY client_mutation_item
+                """,
+                Integer.class,
+                operationId
+        );
+        if (!existingVolunteerIds.isEmpty()) {
+            return existingVolunteerIds.equals(volunteerIds) ? 0 : -1;
+        }
+
         String recordSql = """
             INSERT INTO hour_record (
                 activity_id,
@@ -160,13 +184,19 @@ public class HourRecordRepository {
                 activity_type,
                 activity_date,
                 hours,
-                note
+                note,
+                client_mutation_id,
+                client_mutation_item,
+                client_created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (client_mutation_id, client_mutation_item)
+            DO NOTHING
             """;
 
         int insertedRows = 0;
-        for (Integer volunteerId : volunteerIds) {
+        for (int index = 0; index < volunteerIds.size(); index++) {
+            Integer volunteerId = volunteerIds.get(index);
             insertedRows += jdbcTemplate.update(
                     recordSql,
                     request.activityId(),
@@ -174,8 +204,15 @@ public class HourRecordRepository {
                     request.activityType().name(),
                     request.activityDate(),
                     request.hours(),
-                    request.note() == null ? "" : request.note().trim()
+                    request.note() == null ? "" : request.note().trim(),
+                    operationId,
+                    index,
+                    clientCreatedAt
             );
+        }
+
+        if (insertedRows > 0 && insertedRows != volunteerIds.size()) {
+            throw new IllegalStateException("時數紀錄同步筆數與提交筆數不一致");
         }
 
         return insertedRows;

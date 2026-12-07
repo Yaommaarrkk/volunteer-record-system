@@ -12,11 +12,15 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -55,7 +59,9 @@ public class DailyActivityController {
 
     @PostMapping("/daily-activity")
     public ResponseEntity<Response<Void>> saveDailyActivity(
-            @RequestBody SaveDailyActivityRequest request
+            @RequestBody SaveDailyActivityRequest request,
+            @RequestHeader(value = "X-Offline-Operation-Id", required = false) UUID operationId,
+            @RequestHeader(value = "X-Client-Modified-At", required = false) OffsetDateTime clientModifiedAt
     ) {
         if (request.activityDate() == null) {
             return ResponseEntity
@@ -76,10 +82,14 @@ public class DailyActivityController {
                     .body(ApiResponse.fail("當日主要活動不能超過 120 個字"));
         }
 
-        if (dailyActivityRepository.save(request.activityDate(), description) != 1) {
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.fail("儲存當日活動失敗"));
+        int saved = dailyActivityRepository.save(
+                request.activityDate(),
+                description,
+                clientModifiedAt == null ? OffsetDateTime.now(ZoneOffset.UTC) : clientModifiedAt,
+                operationId == null ? UUID.randomUUID() : operationId
+        );
+        if (saved == 0) {
+            return ResponseEntity.ok(ApiResponse.success("已有較新的當日活動操作，保留較新版本", null));
         }
 
         return ResponseEntity.ok(ApiResponse.success("當日活動已儲存", null));
