@@ -555,7 +555,14 @@ decodeMutationResponse ::
 decodeMutationResponse operation = case _ of
   Left error -> Left (AX.printError error)
   Right response -> case readJSON response.body of
-    Left errors -> Left (operation <> "回應格式錯誤：" <> show errors)
+    Left _ ->
+      Left
+        ( operation
+            <> "回應格式錯誤（HTTP "
+            <> show response.status
+            <> "）："
+            <> response.body
+        )
     Right (decoded :: MutationResponse) ->
       if decoded.success then
         Right decoded.message
