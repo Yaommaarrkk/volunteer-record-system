@@ -51,6 +51,7 @@ type State
     , seat114SecondSemester :: Maybe Seat
     , seat115Summer :: Maybe Seat
     , seat115FirstSemester :: Maybe Seat
+    , seat115FirstSemester2 :: Maybe Seat
     , nameError :: Maybe String
     , isSubmitting :: Boolean
     , openSeatPicker :: Maybe SeatPeriodType
@@ -83,6 +84,7 @@ initialState input =
   , seat114SecondSemester: Nothing
   , seat115Summer: Nothing
   , seat115FirstSemester: Nothing
+  , seat115FirstSemester2: Nothing
   , nameError: Nothing
   , isSubmitting: input.isSubmitting
   , openSeatPicker: Nothing
@@ -153,24 +155,27 @@ render state =
                 )
             )
         , formField "生日月份（選填）"
-            (HH.input
-              [ HP.type_ HP.InputNumber
-              , HP.attr (HH.AttrName "min") "1"
-              , HP.attr (HH.AttrName "max") "12"
-              , HP.value (maybe "" show state.birthdayMonth)
-              , HE.onValueChange SetBirthdayMonth
-              ])
+            ( HH.input
+                [ HP.type_ HP.InputNumber
+                , HP.attr (HH.AttrName "min") "1"
+                , HP.attr (HH.AttrName "max") "12"
+                , HP.value (maybe "" show state.birthdayMonth)
+                , HE.onValueChange SetBirthdayMonth
+                ]
+            )
         , formField "生日日期（選填）"
-            (HH.input
-              [ HP.type_ HP.InputNumber
-              , HP.attr (HH.AttrName "min") "1"
-              , HP.attr (HH.AttrName "max") "31"
-              , HP.value (maybe "" show state.birthdayDay)
-              , HE.onValueChange SetBirthdayDay
-              ])
+            ( HH.input
+                [ HP.type_ HP.InputNumber
+                , HP.attr (HH.AttrName "min") "1"
+                , HP.attr (HH.AttrName "max") "31"
+                , HP.value (maybe "" show state.birthdayDay)
+                , HE.onValueChange SetBirthdayDay
+                ]
+            )
         , seatField Year114SecondSemester state.seat114SecondSemester state.openSeatPicker "floating-panel-left0"
         , seatField Year115Summer state.seat115Summer state.openSeatPicker "floating-panel-left50pct"
         , seatField Year115FirstSemester state.seat115FirstSemester state.openSeatPicker "floating-panel-right0"
+        , seatField Year115FirstSemester2 state.seat115FirstSemester2 state.openSeatPicker "floating-panel-right0"
         , HH.button
             [ HP.class_ (HH.ClassName "student-submit")
             , HP.disabled state.isSubmitting
@@ -264,10 +269,12 @@ handleAction = case _ of
     Year114SecondSemester -> H.modify_ _ { seat114SecondSemester = Nothing, openSeatPicker = Nothing }
     Year115Summer -> H.modify_ _ { seat115Summer = Nothing, openSeatPicker = Nothing }
     Year115FirstSemester -> H.modify_ _ { seat115FirstSemester = Nothing, openSeatPicker = Nothing }
+    Year115FirstSemester2 -> H.modify_ _ { seat115FirstSemester2 = Nothing, openSeatPicker = Nothing }
   SelectSeat period seat -> case period of
     Year114SecondSemester -> H.modify_ _ { seat114SecondSemester = Just seat, openSeatPicker = Nothing }
     Year115Summer -> H.modify_ _ { seat115Summer = Just seat, openSeatPicker = Nothing }
     Year115FirstSemester -> H.modify_ _ { seat115FirstSemester = Just seat, openSeatPicker = Nothing }
+    Year115FirstSemester2 -> H.modify_ _ { seat115FirstSemester2 = Just seat, openSeatPicker = Nothing }
   Submit -> do
     state <- H.get
     if state.isSubmitting then
@@ -293,6 +300,9 @@ handleAction = case _ of
                   , map
                       (\seat -> { period: toApiValue Year115FirstSemester, seat })
                       state.seat115FirstSemester
+                  , map
+                      (\seat -> { period: toApiValue Year115FirstSemester2, seat })
+                      state.seat115FirstSemester2
                   ]
             }
         )

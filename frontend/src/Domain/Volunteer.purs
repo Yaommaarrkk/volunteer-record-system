@@ -6,11 +6,12 @@ module Domain.Volunteer
   , formatUpdatedAt
   , ageToGrade
   , getGrade
+  , getBirthday
   , seatForPeriod
   , showSeat
   ) where
 
-import Prelude (class Eq, map, show, (-), (==), (<>))
+import Prelude (class Eq, map, show, (*), (+), (-), (==), (<>))
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Domain.Seat as Seat
@@ -61,6 +62,14 @@ ageToGrade age = age - 6
 
 getGrade :: Volunteer -> Int
 getGrade volunteer = ageToGrade volunteer.age
+
+getBirthday :: Volunteer -> Int
+getBirthday volunteer =
+  case volunteer.birthdayMonth, volunteer.birthdayDay of
+    Just month, Just day -> month * 100 + day
+    Just _, Nothing      -> 0 -- 任一項沒有就顯示在最前面提醒格式錯誤
+    Nothing, Just _      -> 0
+    Nothing, Nothing     -> 100000 -- 沒生日的人排最後
 
 showSeat :: Maybe Seat.Seat -> String
 showSeat = case _ of

@@ -10,7 +10,7 @@ import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
 import Data.String.Common as String
-import Domain.Volunteer (Volunteer, ageToGradeLabel, formatUpdatedAt, seatForPeriod, showSeat)
+import Domain.Volunteer (Volunteer, ageToGradeLabel, formatUpdatedAt, getBirthday, seatForPeriod, showSeat)
 import Domain.Seat (Seat, SeatPeriodType(..), displayName)
 import Effect.Class (class MonadEffect)
 import Halogen as H
@@ -175,6 +175,7 @@ render state =
                 [ seatPeriodRadio Year114SecondSemester state.selectedSeatPeriod
                 , seatPeriodRadio Year115Summer state.selectedSeatPeriod
                 , seatPeriodRadio Year115FirstSemester state.selectedSeatPeriod
+                , seatPeriodRadio Year115FirstSemester2 state.selectedSeatPeriod
                 ]
             ]
         , HH.div
@@ -279,7 +280,7 @@ compareVolunteers sortMode period left right = case sortMode of
       right
   SortByAge -> withNameFallback (compare left.age right.age) left right
   SortByUpdatedAt -> withNameFallback (compare right.updatedAt left.updatedAt) left right
-  SortByBirthday -> withNameFallback (compare left.birthday right.birthday) left right
+  SortByBirthday -> withNameFallback (compare (getBirthday left) (getBirthday right)) left right
 
 withNameFallback :: Ordering -> Volunteer -> Volunteer -> Ordering
 withNameFallback ordering left right = case ordering of

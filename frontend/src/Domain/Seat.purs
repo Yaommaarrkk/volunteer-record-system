@@ -38,6 +38,7 @@ data SeatPeriodType
   = Year114SecondSemester
   | Year115Summer
   | Year115FirstSemester
+  | Year115FirstSemester2
 
 derive instance eqSeatPeriodType :: Eq SeatPeriodType
 
@@ -75,7 +76,16 @@ seatPeriods =
     }
   , { periodType: Year115FirstSemester
     , apiValue: "YEAR_115_FIRST_SEMESTER"
-    , displayName: "115上"
+    , displayName: "115上(一)"
+    , seatLayout:
+        { podiumDirection: Left
+        , minSeat: { row: 0, col: 1 }
+        , maxSeat: { row: 6, col: 3 }
+        }
+    }
+  , { periodType: Year115FirstSemester2
+    , apiValue: "YEAR_115_FIRST_SEMESTER_2"
+    , displayName: "115上(二)"
     , seatLayout:
         { podiumDirection: Left
         , minSeat: { row: 0, col: 1 }
