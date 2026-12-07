@@ -171,6 +171,93 @@ body {
   visibility: hidden;
 }
 
+.offline-sync-button {
+  position: fixed;
+  z-index: 110;
+  top: 16px;
+  right: 16px;
+  display: inline-grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 8px 24px rgba(67, 55, 33, 0.22);
+  cursor: pointer;
+  font: inherit;
+}
+
+.offline-sync-pending {
+  background: #e98a23;
+  color: #fff;
+}
+
+.offline-sync-disconnected {
+  background: #61736e;
+  color: #fff;
+}
+
+.offline-sync-button:disabled {
+  cursor: default;
+  opacity: 0.86;
+}
+
+.offline-sync-icon {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.offline-sync-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #bd352c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.offline-sync-details {
+  position: fixed;
+  z-index: 109;
+  top: 72px;
+  right: 16px;
+  width: min(320px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 1px solid #e2c99e;
+  border-radius: 12px;
+  background: #fffaf1;
+  box-shadow: 0 12px 32px rgba(67, 55, 33, 0.18);
+  color: #594728;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.offline-sync-details p {
+  margin: 0;
+}
+
+.offline-sync-details p + p {
+  margin-top: 8px;
+}
+
+.offline-sync-error {
+  color: #a7322a;
+  overflow-wrap: anywhere;
+}
+
+.offline-sync-snapshot {
+  color: #718078;
+}
+
 .home-menu-compact {
   width: 100%;
   min-height: 142px;
@@ -1672,6 +1759,13 @@ body:has(.daily-activity-page) {
   font-weight: 800;
 }
 
+.offline-snapshot-note {
+  margin: -12px 0 24px;
+  color: #60736c;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .summary-view-control select {
   min-height: 42px;
   padding: 8px 38px 8px 12px;
@@ -2737,6 +2831,17 @@ body:has(.daily-activity-page) {
   .quick-navigation {
     top: 10px;
     left: 10px;
+    width: calc(100vw - 20px);
+  }
+
+  .offline-sync-button {
+    top: 10px;
+    right: 10px;
+  }
+
+  .offline-sync-details {
+    top: 64px;
+    right: 10px;
     width: calc(100vw - 20px);
   }
 

@@ -21,6 +21,7 @@ import Simple.JSON (readJSON)
 import Type.Proxy (Proxy(..))
 import Widget.ActivityRanking as ActivityRanking
 import Widget.DailyHourChart as DailyHourChart
+import Widget.OfflineSync as OfflineSync
 import Widget.VolunteerHourSummary as VolunteerHourSummary
 
 foreign import loadSelectedSummaryView :: Effect String
@@ -58,6 +59,7 @@ type State =
   , activityRankings :: Array ActivityRanking
   , areActivityRankingsLoading :: Boolean
   , activityRankingsError :: Maybe String
+  , offlineStatus :: OfflineSync.Status
   }
 
 type VolunteerSummaryResponse =
@@ -84,6 +86,7 @@ data Action
   | VolunteerSummariesLoaded (Either String (Array VolunteerHourSummary))
   | DailyTotalsLoaded (Either String (Array DailyHourTotal))
   | ActivityRankingsLoaded (Either String (Array ActivityRanking))
+  | OfflineStatusChanged OfflineSync.Status
   | VolunteerSummaryOutput VolunteerHourSummary.Output
   | DailyHourChartOutput DailyHourChart.Output
   | ActivityRankingOutput ActivityRanking.Output
@@ -102,6 +105,13 @@ initialState =
   , activityRankings: []
   , areActivityRankingsLoading: true
   , activityRankingsError: Nothing
+  , offlineStatus:
+      { pendingCount: 0
+      , isOnline: true
+      , isSyncing: false
+      , lastError: Nothing
+      , snapshotAt: ""
+      }
   }
 
 component :: forall query m. MonadAff m => H.Component query Input Output m
@@ -140,6 +150,9 @@ render state =
                 ]
             ]
         ]
+    , HH.p
+        [ HP.class_ (HH.ClassName "offline-snapshot-note") ]
+        [ HH.text (offlineSnapshotMessage state.offlineStatus) ]
     , case state.selectedView of
         StudentComparison ->
           HH.slot
@@ -173,6 +186,22 @@ render state =
             ActivityRankingOutput
     ]
 
+offlineSnapshotMessage :: OfflineSync.Status -> String
+offlineSnapshotMessage status =
+  let
+    snapshotMessage =
+      if status.snapshotAt == "" then
+        "尚無離線摘要快照；連線後載入一次即可供離線查看。"
+      else
+        "本機摘要快照更新於 " <> OfflineSync.formatSnapshotTimestamp status.snapshotAt <> "。"
+    pendingMessage =
+      if status.pendingCount > 0 then
+        "目前有 " <> show status.pendingCount <> " 筆輸入待同步，摘要已先反映本機操作。"
+      else
+        "目前沒有待同步輸入。"
+  in
+    snapshotMessage <> " " <> pendingMessage
+
 summaryViewValue :: SummaryView -> String
 summaryViewValue = case _ of
   StudentComparison -> "student-comparison"
@@ -192,6 +221,7 @@ handleAction
   -> H.HalogenM State Action Slots Output m Unit
 handleAction = case _ of
   Initialize -> do
+    void $ H.subscribe (OfflineStatusChanged <$> OfflineSync.statusEmitter)
     storedView <- H.liftEffect loadSelectedSummaryView
     H.modify_ _ { selectedView = summaryViewFromValue storedView }
     loadVolunteerSummaries
@@ -247,6 +277,7 @@ handleAction = case _ of
           , areActivityRankingsLoading = false
           , activityRankingsError = Nothing
           }
+  OfflineStatusChanged status -> H.modify_ _ { offlineStatus = status }
 
 loadVolunteerSummaries
   :: forall m
