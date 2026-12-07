@@ -57,6 +57,7 @@ data SortMode
   = SortBySeat
   | SortByAge
   | SortByUpdatedAt
+  | SortByBirthday
 
 derive instance eqSortMode :: Eq SortMode
 
@@ -184,6 +185,7 @@ render state =
                 [ sortModeRadio "座位" SortBySeat state.sortMode
                 , sortModeRadio "年齡" SortByAge state.sortMode
                 , sortModeRadio "最後修改時間" SortByUpdatedAt state.sortMode
+                , sortModeRadio "生日" SortByBirthday state.sortMode
                 ]
             ]
         ]
@@ -277,6 +279,7 @@ compareVolunteers sortMode period left right = case sortMode of
       right
   SortByAge -> withNameFallback (compare left.age right.age) left right
   SortByUpdatedAt -> withNameFallback (compare right.updatedAt left.updatedAt) left right
+  SortByBirthday -> withNameFallback (compare left.birthday right.birthday) left right
 
 withNameFallback :: Ordering -> Volunteer -> Volunteer -> Ordering
 withNameFallback ordering left right = case ordering of
