@@ -8,12 +8,12 @@ module Widget.HourRecordList
 import Prelude
 import Config.Api (apiUrl)
 import Data.Array as Array
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String.Common as String
 import Domain.Activity (Activity, activityTypeLabel)
 import Domain.HourRecord (CopiedHourRecord, HourRecord)
 import Domain.Volunteer (Volunteer, formatUpdatedAt)
-import Domain.Seat (SeatPeriodType(..), fromApiValue_)
+import Domain.Seat (SeatPeriod, SeatPeriodId)
 import Effect (Effect)
 import Effect.Class (class MonadEffect)
 import Halogen as H
@@ -40,6 +40,7 @@ type Input
   = { activities :: Array Activity
     , records :: Array HourRecord
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , draftFilterVolunteerIds :: Array Int
     , draftFilterActivityIds :: Array Int
     , totalRecords :: Int
@@ -53,11 +54,12 @@ type State
   = { activities :: Array Activity
     , records :: Array HourRecord
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , filterVolunteerIds :: Array Int
     , filterActivityIds :: Array Int
     , draftFilterVolunteerIds :: Array Int
     , draftFilterActivityIds :: Array Int
-    , filterSeatPeriod :: SeatPeriodType
+    , filterSeatPeriod :: SeatPeriodId
     , isVolunteerFilterOpen :: Boolean
     , isOtherStudentsOpen :: Boolean
     , isActivityFilterOpen :: Boolean
@@ -119,11 +121,12 @@ component =
           { activities: input.activities
           , records: input.records
           , volunteers: input.volunteers
+          , seatPeriods: input.seatPeriods
           , filterVolunteerIds: []
           , filterActivityIds: []
           , draftFilterVolunteerIds: input.draftFilterVolunteerIds
           , draftFilterActivityIds: input.draftFilterActivityIds
-          , filterSeatPeriod: Year114SecondSemester
+          , filterSeatPeriod: fromMaybe "" (map _.id (Array.head input.seatPeriods))
           , isVolunteerFilterOpen: false
           , isActivityFilterOpen: false
           , isOtherStudentsOpen: false
@@ -356,6 +359,12 @@ handleAction = case _ of
         { activities = input.activities
         , records = input.records
         , volunteers = input.volunteers
+        , seatPeriods = input.seatPeriods
+        , filterSeatPeriod =
+          if Array.any (\period -> period.id == state.filterSeatPeriod) input.seatPeriods then
+            state.filterSeatPeriod
+          else
+            fromMaybe "" (map _.id (Array.head input.seatPeriods))
         , draftFilterVolunteerIds = input.draftFilterVolunteerIds
         , draftFilterActivityIds = input.draftFilterActivityIds
         , totalRecords = input.totalRecords
@@ -475,7 +484,7 @@ handleAction = case _ of
     H.modify_ \state ->
       state
         { draftFilterActivityIds = toggleId id state.draftFilterActivityIds }
-  SelectFilterSeatPeriod value -> H.modify_ _ { filterSeatPeriod = fromApiValue_ value, isOtherStudentsOpen = false }
+  SelectFilterSeatPeriod value -> H.modify_ _ { filterSeatPeriod = value, isOtherStudentsOpen = false }
   ApplyVolunteerFilter -> do
     state <- H.get
     H.modify_
@@ -508,6 +517,7 @@ renderVolunteerFilter state =
     [ renderParticipantField
         { selectionTriggerLabel: "篩選學生"
         , volunteers: state.volunteers
+        , seatPeriods: state.seatPeriods
         , selectedParticipantIds: state.draftFilterVolunteerIds
         , selectedSeatPeriod: state.filterSeatPeriod
         , isSeatPickerOpen: state.isVolunteerFilterOpen

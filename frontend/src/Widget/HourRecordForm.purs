@@ -18,7 +18,7 @@ import Data.Tuple (uncurry)
 import Domain.Activity (Activity, activityTypeOptions)
 import Domain.HourRecord (CopiedHourRecord)
 import Domain.Volunteer (Volunteer)
-import Domain.Seat (SeatPeriodType(..), toApiValue, fromApiValue_)
+import Domain.Seat (SeatPeriod, SeatPeriodId)
 import Effect (Effect)
 import Effect.Class (class MonadEffect)
 import Halogen as H
@@ -57,6 +57,7 @@ type Slots
 type Input
   = { activities :: Array Activity
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , defaultYear :: Int
     , isSubmitting :: Boolean
     , copiedRecord :: Maybe CopiedHourRecord
@@ -88,6 +89,7 @@ type SavedDraft
 type State
   = { activities :: Array Activity
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , selectedActivityId :: Maybe Int
     , activityType :: String
     , defaultYear :: Int
@@ -96,7 +98,7 @@ type State
     , hoursText :: String
     , note :: String
     , selectedVolunteerIds :: Array Int
-    , selectedSeatPeriod :: SeatPeriodType
+    , selectedSeatPeriod :: SeatPeriodId
     , isSeatPickerOpen :: Boolean
     , isOtherStudentsOpen :: Boolean
     , isHoursPickerOpen :: Boolean
@@ -148,6 +150,7 @@ initialState input =
   in
     { activities: input.activities
     , volunteers: input.volunteers
+    , seatPeriods: input.seatPeriods
     , selectedActivityId: map _.id firstActivity
     , activityType: fromMaybe "TEACHING" (map _.defaultType firstActivity)
     , defaultYear: input.defaultYear
@@ -156,7 +159,7 @@ initialState input =
     , hoursText: ""
     , note: ""
     , selectedVolunteerIds: []
-    , selectedSeatPeriod: Year114SecondSemester
+    , selectedSeatPeriod: defaultSeatPeriodId input.seatPeriods
     , isSeatPickerOpen: false
     , isOtherStudentsOpen: false
     , isHoursPickerOpen: false
@@ -204,6 +207,7 @@ render state =
                 [ renderParticipantField
                     { selectionTriggerLabel: "選擇學生"
                     , volunteers: state.volunteers
+                    , seatPeriods: state.seatPeriods
                     , selectedParticipantIds: state.selectedVolunteerIds
                     , selectedSeatPeriod: state.selectedSeatPeriod
                     , isSeatPickerOpen: state.isSeatPickerOpen
@@ -462,7 +466,15 @@ handleAction = case _ of
           $ H.liftEffect clearHourRecordDraft
         today <- H.liftEffect getTodayIsoDate
         handleAction (SetDate today)
-    H.modify_ _ { selectedSeatPeriod = fromApiValue_ storedSeatPeriod } -- "YEAR_115_SUMMER"轉Year115Summer
+    state <- H.get
+    H.modify_
+      _
+        { selectedSeatPeriod =
+          if Array.any (\period -> period.id == storedSeatPeriod) state.seatPeriods then
+            storedSeatPeriod
+          else
+            defaultSeatPeriodId state.seatPeriods
+        }
   ClickedOutsideSeatPicker -> H.modify_ _ { isSeatPickerOpen = false }
   ClickedOutsideOtherStudents -> H.modify_ _ { isOtherStudentsOpen = false }
   ClickedOutsideHours -> H.modify_ _ { isHoursPickerOpen = false }
@@ -492,6 +504,12 @@ handleAction = case _ of
       _
         { activities = input.activities
         , volunteers = input.volunteers
+        , seatPeriods = input.seatPeriods
+        , selectedSeatPeriod =
+          if Array.any (\period -> period.id == state.selectedSeatPeriod) input.seatPeriods then
+            state.selectedSeatPeriod
+          else
+            defaultSeatPeriodId input.seatPeriods
         , selectedActivityId =
           if hasNewCopy then
             input.copiedRecord <#> _.activityId
@@ -591,7 +609,7 @@ handleAction = case _ of
           }
   CloseSeatPicker -> H.modify_ _ { isSeatPickerOpen = false, isOtherStudentsOpen = false }
   SelectSeatPeriod value -> do
-    modifyAndPersist _ { selectedSeatPeriod = fromApiValue_ value, isOtherStudentsOpen = false }
+    modifyAndPersist _ { selectedSeatPeriod = value, isOtherStudentsOpen = false }
     H.liftEffect (saveSelectedSeatPeriod value)
   ToggleDraftStudents id ->
     modifyAndPersist \state ->
@@ -671,7 +689,7 @@ persistDraft = do
         , hoursText: state.hoursText
         , note: state.note
         , volunteerIds: state.selectedVolunteerIds
-        , seatPeriod: toApiValue state.selectedSeatPeriod
+        , seatPeriod: state.selectedSeatPeriod
         , clearParticipantsAfterSubmit: state.clearParticipantsAfterSubmit
         }
 
@@ -689,9 +707,18 @@ restoreSavedDraft draft state =
     , hoursText = draft.hoursText
     , note = draft.note
     , selectedVolunteerIds = draft.volunteerIds
-    , selectedSeatPeriod = fromApiValue_ draft.seatPeriod
+    , selectedSeatPeriod =
+      if Array.any (\period -> period.id == draft.seatPeriod) state.seatPeriods then
+        draft.seatPeriod
+      else
+        defaultSeatPeriodId state.seatPeriods
     , clearParticipantsAfterSubmit = draft.clearParticipantsAfterSubmit
     }
+
+defaultSeatPeriodId :: Array SeatPeriod -> SeatPeriodId
+defaultSeatPeriodId periods = case Array.head periods of
+  Nothing -> ""
+  Just period -> period.id
 
 validateDate :: Int -> String -> Maybe String
 validateDate year value =

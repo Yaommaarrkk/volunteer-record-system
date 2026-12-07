@@ -8,10 +8,10 @@ module Widget.StudentList
 import Prelude
 import Data.Array as Array
 import Data.Int as Int
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String.Common as String
 import Domain.Volunteer (Volunteer, ageToGradeLabel, formatUpdatedAt, getBirthday, seatForPeriod, showSeat)
-import Domain.Seat (Seat, SeatPeriodType(..), displayName)
+import Domain.Seat (Seat, SeatPeriod, SeatPeriodId, findSeatPeriod)
 import Effect.Class (class MonadEffect)
 import Halogen as H
 import Halogen.HTML as HH
@@ -30,15 +30,17 @@ type Slots
 
 type Input
   = { volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , isLoading :: Boolean
     , loadError :: Maybe String
     }
 
 type State
   = { volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , isLoading :: Boolean
     , loadError :: Maybe String
-    , selectedSeatPeriod :: SeatPeriodType
+    , selectedSeatPeriod :: SeatPeriodId
     , sortMode :: SortMode
     , editingVolunteerId :: Maybe Int
     , editingField :: Maybe EditField
@@ -77,7 +79,7 @@ data Action
   | AskAcademicYearEdit
   | CancelAcademicYearEdit
   | ConfirmAcademicYearEdit Int
-  | SelectSeatPeriod SeatPeriodType
+  | SelectSeatPeriod SeatPeriodId
   | SelectSortMode SortMode
   | ToggleVolunteerEdit Int
   | BeginNameEdit Volunteer
@@ -104,7 +106,7 @@ data Output
   | UpdateAcademicYearRequested Int
   | UpdateNameRequested Int String
   | UpdateAgeRequested Int Int
-  | UpdateSeatRequested Int SeatPeriodType (Maybe Seat)
+  | UpdateSeatRequested Int SeatPeriodId (Maybe Seat)
   | UpdateBirthdayRequested Int (Maybe Int) (Maybe Int)
 
 component :: forall query m. MonadEffect m => H.Component query Input Output m
@@ -113,9 +115,10 @@ component =
     { initialState:
         \input ->
           { volunteers: input.volunteers
+          , seatPeriods: input.seatPeriods
           , isLoading: input.isLoading
           , loadError: input.loadError
-          , selectedSeatPeriod: Year114SecondSemester
+          , selectedSeatPeriod: fromMaybe "" (map _.id (Array.head input.seatPeriods))
           , sortMode: SortBySeat
           , editingVolunteerId: Nothing
           , editingField: Nothing
@@ -172,11 +175,7 @@ render state =
             [ HH.span [ HP.class_ (HH.ClassName "list-control-title") ] [ HH.text "座位顯示" ]
             , HH.div
                 [ HP.class_ (HH.ClassName "list-radio-options") ]
-                [ seatPeriodRadio Year114SecondSemester state.selectedSeatPeriod
-                , seatPeriodRadio Year115Summer state.selectedSeatPeriod
-                , seatPeriodRadio Year115FirstSemester state.selectedSeatPeriod
-                , seatPeriodRadio Year115FirstSemester2 state.selectedSeatPeriod
-                ]
+                (map (\period -> seatPeriodRadio period state.selectedSeatPeriod) state.seatPeriods)
             ]
         , HH.div
             [ HP.class_ (HH.ClassName "list-control-group") ]
@@ -195,18 +194,18 @@ render state =
 
 seatPeriodRadio ::
   forall m.
-  SeatPeriodType ->
-  SeatPeriodType ->
+  SeatPeriod ->
+  SeatPeriodId ->
   H.ComponentHTML Action Slots m
 seatPeriodRadio period selectedPeriod =
   HH.label_
     [ HH.input
         [ HP.type_ HP.InputRadio
         , HP.name "student-seat-period"
-        , HP.checked (period == selectedPeriod)
-        , HE.onChange \_ -> SelectSeatPeriod period
+        , HP.checked (period.id == selectedPeriod)
+        , HE.onChange \_ -> SelectSeatPeriod period.id
         ]
-    , HH.text (displayName period)
+    , HH.text period.displayNameZhTw
     ]
 
 sortModeRadio ::
@@ -271,7 +270,7 @@ renderVolunteerList state
 sortedVolunteers :: State -> Array Volunteer
 sortedVolunteers state = Array.sortBy (compareVolunteers state.sortMode state.selectedSeatPeriod) state.volunteers
 
-compareVolunteers :: SortMode -> SeatPeriodType -> Volunteer -> Volunteer -> Ordering
+compareVolunteers :: SortMode -> SeatPeriodId -> Volunteer -> Volunteer -> Ordering
 compareVolunteers sortMode period left right = case sortMode of
   SortBySeat ->
     withNameFallback
@@ -481,7 +480,9 @@ renderSeatCell state isEditing volunteer =
                   ]
               ]
           , if state.isSeatPickerOpen then
-              renderSeatPicker state.draftSeat state.selectedSeatPeriod
+              case findSeatPeriod state.seatPeriods state.selectedSeatPeriod of
+                Just period -> renderSeatPicker state.draftSeat period
+                Nothing -> HH.text ""
             else
               HH.text ""
           ]
@@ -534,7 +535,7 @@ iconButton label icon className action =
     ]
     [ HH.text icon ]
 
-renderSeatPicker :: forall m. Maybe Seat -> SeatPeriodType -> H.ComponentHTML Action Slots m
+renderSeatPicker :: forall m. Maybe Seat -> SeatPeriod -> H.ComponentHTML Action Slots m
 renderSeatPicker selectedSeat period =
   HH.div
     [ HP.class_ (HH.ClassName "table-seat-picker") ]
@@ -633,9 +634,15 @@ handleAction ::
 handleAction = case _ of
   Initialize -> void $ H.subscribe (CloseSeatPicker <$ OutsideClick.outsideClickEmitter ".student-seat-editor")
   Receive input ->
-    H.modify_
-      _
+    H.modify_ \state ->
+      state
         { volunteers = input.volunteers
+        , seatPeriods = input.seatPeriods
+        , selectedSeatPeriod =
+          if Array.any (\period -> period.id == state.selectedSeatPeriod) input.seatPeriods then
+            state.selectedSeatPeriod
+          else
+            fromMaybe "" (map _.id (Array.head input.seatPeriods))
         , isLoading = input.isLoading
         , loadError = input.loadError
         }
@@ -734,7 +741,8 @@ handleAction = case _ of
     H.modify_ _ { editingField = Nothing, isSeatPickerOpen = false }
   SubmitSeat id -> do
     state <- H.get
-    H.raise (UpdateSeatRequested id state.selectedSeatPeriod state.draftSeat)
+    when (state.selectedSeatPeriod /= "")
+      $ H.raise (UpdateSeatRequested id state.selectedSeatPeriod state.draftSeat)
     H.modify_ _ { editingField = Nothing, isSeatPickerOpen = false }
   SubmitBirthday id -> do
     state <- H.get

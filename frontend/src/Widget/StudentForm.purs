@@ -11,8 +11,8 @@ import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
 import Data.String.Common as String
 import Domain.EducationLevel (EducationLevel(..), educationLevelToApi)
+import Domain.Seat (Seat, SeatPeriod, SeatPeriodId)
 import Domain.Volunteer (SeatAssignment, ageToGradeLabel, showSeat)
-import Domain.Seat (Seat, SeatPeriodType(..), toApiValue, displayName)
 import Effect.Class (class MonadEffect)
 import Halogen as H
 import Halogen.HTML as HH
@@ -31,6 +31,7 @@ type Slots
 
 type Input
   = { isSubmitting :: Boolean
+    , seatPeriods :: Array SeatPeriod
     }
 
 type CreateVolunteerRequest
@@ -42,19 +43,21 @@ type CreateVolunteerRequest
     , seats :: Array SeatAssignment
     }
 
+type SeatAssignmentDraft
+  = { period :: SeatPeriod
+    , seat :: Maybe Seat
+    }
+
 type State
   = { educationLevel :: EducationLevel
     , name :: String
     , age :: Int
     , birthdayMonth :: Maybe Int
     , birthdayDay :: Maybe Int
-    , seat114SecondSemester :: Maybe Seat
-    , seat115Summer :: Maybe Seat
-    , seat115FirstSemester :: Maybe Seat
-    , seat115FirstSemester2 :: Maybe Seat
+    , seatAssignments :: Array SeatAssignmentDraft
     , nameError :: Maybe String
     , isSubmitting :: Boolean
-    , openSeatPicker :: Maybe SeatPeriodType
+    , openSeatPicker :: Maybe SeatPeriodId
     }
 
 data Action
@@ -64,10 +67,10 @@ data Action
   | SetAge String
   | SetBirthdayMonth String
   | SetBirthdayDay String
-  | ToggleSeatPicker SeatPeriodType
+  | ToggleSeatPicker SeatPeriodId
   | CloseSeatPicker
-  | ClearSeat SeatPeriodType
-  | SelectSeat SeatPeriodType Seat
+  | ClearSeat SeatPeriodId
+  | SelectSeat SeatPeriodId Seat
   | Submit
   | Receive Input
 
@@ -81,10 +84,7 @@ initialState input =
   , age: 7
   , birthdayMonth: Nothing
   , birthdayDay: Nothing
-  , seat114SecondSemester: Nothing
-  , seat115Summer: Nothing
-  , seat115FirstSemester: Nothing
-  , seat115FirstSemester2: Nothing
+  , seatAssignments: map (\period -> { period, seat: Nothing }) input.seatPeriods
   , nameError: Nothing
   , isSubmitting: input.isSubmitting
   , openSeatPicker: Nothing
@@ -111,7 +111,7 @@ render state =
     [ HH.h2_ [ HH.text "添加學生" ]
     , HH.div
         [ HP.class_ (HH.ClassName "student-form-grid") ]
-        [ formField "類型"
+        ( [ formField "類型"
             ( HH.select
                 [ HP.value (educationLevelToApi state.educationLevel)
                 , HE.onValueChange SetEducationLevel
@@ -172,22 +172,24 @@ render state =
                 , HE.onValueChange SetBirthdayDay
                 ]
             )
-        , seatField Year114SecondSemester state.seat114SecondSemester state.openSeatPicker "floating-panel-left0"
-        , seatField Year115Summer state.seat115Summer state.openSeatPicker "floating-panel-left50pct"
-        , seatField Year115FirstSemester state.seat115FirstSemester state.openSeatPicker "floating-panel-right0"
-        , seatField Year115FirstSemester2 state.seat115FirstSemester2 state.openSeatPicker "floating-panel-right0"
-        , HH.button
-            [ HP.class_ (HH.ClassName "student-submit")
-            , HP.disabled state.isSubmitting
-            , HE.onClick \_ -> Submit
-            ]
-            if state.isSubmitting then
-              [ HH.span [ HP.class_ (HH.ClassName "submit-spinner") ] []
-              , HH.text "送出中…"
-              ]
+          ]
+        <> ( if Array.null state.seatAssignments then
+              [ HH.p_ [ HH.text "資料庫尚未設定座位學期" ] ]
             else
-              [ HH.text "送出" ]
-        ]
+              map (seatField state.openSeatPicker) state.seatAssignments
+           )
+        <> [ HH.button
+              [ HP.class_ (HH.ClassName "student-submit")
+              , HP.disabled state.isSubmitting
+              , HE.onClick \_ -> Submit
+              ]
+              if state.isSubmitting then
+                [ HH.span [ HP.class_ (HH.ClassName "submit-spinner") ] []
+                , HH.text "送出中…"
+                ]
+              else
+                [ HH.text "送出" ]
+           ])
     ]
 
 formField :: forall m. String -> H.ComponentHTML Action Slots m -> H.ComponentHTML Action Slots m
@@ -198,52 +200,55 @@ formField label control =
     , control
     ]
 
-seatField :: forall m. SeatPeriodType -> Maybe Seat -> Maybe SeatPeriodType -> String -> H.ComponentHTML Action Slots m
-seatField period selectedSeat openSeatPicker floatingPanelCss =
-  HH.div
-    [ HP.class_ (HH.ClassName "form-field") ]
-    [ HH.span_ [ HH.text (displayName period <> "座位") ]
-    , HH.div
-        [ HP.class_ (HH.ClassName "master-data-add-seat-students-field") ]
-        [ HH.div
-            [ HP.classes
-                ( if openSeatPicker == Just period then
-                    [ HH.ClassName "seat-picker-open" ]
-                  else
+seatField :: forall m. Maybe SeatPeriodId -> SeatAssignmentDraft -> H.ComponentHTML Action Slots m
+seatField openSeatPicker assignment =
+  let
+    periodId = assignment.period.id
+  in
+    HH.div
+      [ HP.class_ (HH.ClassName "form-field") ]
+      [ HH.span_ [ HH.text (assignment.period.displayNameZhTw <> "座位") ]
+      , HH.div
+          [ HP.class_ (HH.ClassName "master-data-add-seat-students-field") ]
+          [ HH.div
+              [ HP.classes
+                  ( if openSeatPicker == Just periodId then
+                      [ HH.ClassName "seat-picker-open" ]
+                    else
+                      []
+                  )
+              ]
+              [ if openSeatPicker == Just periodId then
+                  HH.div
+                    [ HP.class_ (HH.ClassName "floating-panel-backdrop")
+                    , HE.onClick \_ -> ToggleSeatPicker periodId
+                    ]
                     []
-                )
-            ]
-            [ if openSeatPicker == Just period then
-                HH.div
-                  [ HP.class_ (HH.ClassName "floating-panel-backdrop")
-                  , HE.onClick \_ -> ToggleSeatPicker period
+                else
+                  HH.text ""
+              , HH.button
+                  [ HP.class_ (HH.ClassName "seat-picker-trigger")
+                  , HE.onClick \_ -> ToggleSeatPicker periodId
                   ]
-                  []
-              else
-                HH.text ""
-            , HH.button
-                [ HP.class_ (HH.ClassName "seat-picker-trigger")
-                , HE.onClick \_ -> ToggleSeatPicker period
-                ]
-                [ HH.text (showSeat selectedSeat) ]
-            , HH.div
-                [ HP.classes
-                    [ HH.ClassName "seat-picker"
-                    , HH.ClassName floatingPanelCss
-                    ]
-                ]
-                [ renderSeatPickerLayout
-                    period
-                    [ { action: ClearSeat period
-                      , btnLabel: "清除"
-                      , class_: Just "seat-clear-button"
-                      }
-                    ]
-                    (renderSingleSelectSeat selectedSeat (SelectSeat period))
-                ]
-            ]
-        ]
-    ]
+                  [ HH.text (showSeat assignment.seat) ]
+              , HH.div
+                  [ HP.classes
+                      [ HH.ClassName "seat-picker"
+                      , HH.ClassName "floating-panel-right0"
+                      ]
+                  ]
+                  [ renderSeatPickerLayout
+                      assignment.period
+                      [ { action: ClearSeat periodId
+                        , btnLabel: "清除"
+                        , class_: Just "seat-clear-button"
+                        }
+                      ]
+                      (renderSingleSelectSeat assignment.seat (SelectSeat periodId))
+                  ]
+              ]
+          ]
+      ]
 
 handleAction :: forall m. MonadEffect m => Action -> H.HalogenM State Action Slots Output m Unit
 handleAction = case _ of
@@ -255,26 +260,22 @@ handleAction = case _ of
     Just age -> H.modify_ _ { age = age }
   SetBirthdayMonth value -> H.modify_ _ { birthdayMonth = parseOptionalInt value }
   SetBirthdayDay value -> H.modify_ _ { birthdayDay = parseOptionalInt value }
-  ToggleSeatPicker period ->
+  ToggleSeatPicker periodId ->
     H.modify_ \state ->
       state
         { openSeatPicker =
-          if state.openSeatPicker == Just period then
+          if state.openSeatPicker == Just periodId then
             Nothing
           else
-            Just period
+            Just periodId
         }
   CloseSeatPicker -> H.modify_ _ { openSeatPicker = Nothing }
-  ClearSeat period -> case period of
-    Year114SecondSemester -> H.modify_ _ { seat114SecondSemester = Nothing, openSeatPicker = Nothing }
-    Year115Summer -> H.modify_ _ { seat115Summer = Nothing, openSeatPicker = Nothing }
-    Year115FirstSemester -> H.modify_ _ { seat115FirstSemester = Nothing, openSeatPicker = Nothing }
-    Year115FirstSemester2 -> H.modify_ _ { seat115FirstSemester2 = Nothing, openSeatPicker = Nothing }
-  SelectSeat period seat -> case period of
-    Year114SecondSemester -> H.modify_ _ { seat114SecondSemester = Just seat, openSeatPicker = Nothing }
-    Year115Summer -> H.modify_ _ { seat115Summer = Just seat, openSeatPicker = Nothing }
-    Year115FirstSemester -> H.modify_ _ { seat115FirstSemester = Just seat, openSeatPicker = Nothing }
-    Year115FirstSemester2 -> H.modify_ _ { seat115FirstSemester2 = Just seat, openSeatPicker = Nothing }
+  ClearSeat periodId ->
+    H.modify_ \state ->
+      updateSeatAssignment periodId Nothing (state { openSeatPicker = Nothing })
+  SelectSeat periodId seat ->
+    H.modify_ \state ->
+      updateSeatAssignment periodId (Just seat) (state { openSeatPicker = Nothing })
   Submit -> do
     state <- H.get
     if state.isSubmitting then
@@ -291,22 +292,44 @@ handleAction = case _ of
             , birthdayDay: state.birthdayDay
             , seats:
                 Array.catMaybes
-                  [ map
-                      (\seat -> { period: toApiValue Year114SecondSemester, seat })
-                      state.seat114SecondSemester
-                  , map
-                      (\seat -> { period: toApiValue Year115Summer, seat })
-                      state.seat115Summer
-                  , map
-                      (\seat -> { period: toApiValue Year115FirstSemester, seat })
-                      state.seat115FirstSemester
-                  , map
-                      (\seat -> { period: toApiValue Year115FirstSemester2, seat })
-                      state.seat115FirstSemester2
-                  ]
+                  ( map
+                      ( \assignment -> case assignment.seat of
+                          Nothing -> Nothing
+                          Just seat -> Just { period: assignment.period.id, seat }
+                      )
+                      state.seatAssignments
+                  )
             }
         )
-  Receive input -> H.modify_ _ { isSubmitting = input.isSubmitting }
+  Receive input ->
+    H.modify_ \state ->
+      state
+        { isSubmitting = input.isSubmitting
+        , seatAssignments =
+          map
+            ( \period ->
+                { period
+                , seat:
+                    Array.find (\assignment -> assignment.period.id == period.id) state.seatAssignments
+                      >>= _.seat
+                }
+            )
+            input.seatPeriods
+        }
+
+updateSeatAssignment :: SeatPeriodId -> Maybe Seat -> State -> State
+updateSeatAssignment periodId seat state =
+  state
+    { seatAssignments =
+      map
+        ( \assignment ->
+            if assignment.period.id == periodId then
+              assignment { seat = seat }
+            else
+              assignment
+        )
+        state.seatAssignments
+    }
 
 educationLevelFromApi :: String -> EducationLevel
 educationLevelFromApi = case _ of

@@ -7,7 +7,7 @@ import Prelude
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Data.String.Common as String
-import Domain.Seat (SeatPeriodType, seatPeriods, toApiValue)
+import Domain.Seat (SeatPeriod, SeatPeriodId, findSeatPeriod)
 import Domain.Volunteer (Volunteer, seatForPeriod)
 import Domain.StageAction (StageAction)
 import Halogen as H
@@ -23,7 +23,8 @@ type ParticipantFieldConfig action
   = { selectionTriggerLabel :: String
     , volunteers :: Array Volunteer
     , selectedParticipantIds :: Array Int
-    , selectedSeatPeriod :: SeatPeriodType
+    , seatPeriods :: Array SeatPeriod
+    , selectedSeatPeriod :: SeatPeriodId
     , isSeatPickerOpen :: Boolean
     , isOtherStudentsOpen :: Boolean
     , participantError :: Maybe String
@@ -37,6 +38,8 @@ type ParticipantFieldConfig action
 renderParticipantField :: forall action slots m. ParticipantFieldConfig action -> H.ComponentHTML action slots m
 renderParticipantField config =
   let
+    selectedPeriod = findSeatPeriod config.seatPeriods config.selectedSeatPeriod
+
     volunteersWithoutSeat =
       config.volunteers
         # Array.filter
@@ -47,8 +50,8 @@ renderParticipantField config =
 
     seatPeriodOption period =
       HH.option
-        [ HP.value period.apiValue ]
-        [ HH.text period.displayName ]
+        [ HP.value period.id ]
+        [ HH.text period.displayNameZhTw ]
 
     selectedNames =
       config.volunteers
@@ -101,10 +104,10 @@ renderParticipantField config =
                   [ HP.class_ (HH.ClassName "seat-period-select") ]
                   [ HH.span_ [ HH.text "選學期" ]
                   , HH.select
-                      [ HP.value (toApiValue config.selectedSeatPeriod)
+                      [ HP.value config.selectedSeatPeriod
                       , HE.onValueChange config.onSelectSeatPeriod
                       ]
-                      (map seatPeriodOption seatPeriods)
+                      (map seatPeriodOption config.seatPeriods)
                   ]
               , HH.div
                   [ HP.class_ (HH.ClassName "participant-unseated-dropdown") ]
@@ -129,10 +132,13 @@ renderParticipantField config =
                       HH.text ""
                   ]
               ]
-          , renderSeatPickerLayout
-              config.selectedSeatPeriod
-              config.seatStageActions
-              (renderMultiSelectSeat config.selectedSeatPeriod config.volunteers config.selectedParticipantIds config.onToggleDraftParticipants)
+          , case selectedPeriod of
+              Nothing -> HH.text "尚未設定座位學期"
+              Just period ->
+                renderSeatPickerLayout
+                  period
+                  config.seatStageActions
+                  (renderMultiSelectSeat config.selectedSeatPeriod config.volunteers config.selectedParticipantIds config.onToggleDraftParticipants)
           ]
       ]
 

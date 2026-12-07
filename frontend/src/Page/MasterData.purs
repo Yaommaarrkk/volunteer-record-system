@@ -6,13 +6,14 @@ import Affjax.ResponseFormat as ResponseFormat
 import Affjax.Web as AX
 import Config.Api (apiUrl)
 import Control.Parallel (parallel, sequential)
+import Data.Array as Array
 import Data.Argonaut.Parser (jsonParser)
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Data.Time.Duration (Milliseconds(..))
 import Domain.Activity (Activity)
+import Domain.Seat (Seat, SeatPeriod, SeatPeriodId)
 import Domain.Volunteer (Volunteer)
-import Domain.Seat (Seat, SeatPeriodType, toApiValue)
 import Effect.Aff (Aff, delay)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
@@ -50,6 +51,7 @@ type Input
 type State
   = { masterDataType :: MasterDataType
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , activities :: Array Activity
     , isLoading :: Boolean
     , loadError :: Maybe String
@@ -68,6 +70,12 @@ type ActivitiesResponse
   = { success :: Boolean
     , message :: String
     , data :: Array Activity
+    }
+
+type SeatPeriodsResponse
+  = { success :: Boolean
+    , message :: String
+    , data :: Array SeatPeriod
     }
 
 type MutationResponse
@@ -104,6 +112,7 @@ initialState :: Input -> State
 initialState masterDataType =
   { masterDataType
   , volunteers: []
+  , seatPeriods: []
   , activities: []
   , isLoading: true
   , loadError: Nothing
@@ -149,13 +158,16 @@ renderStudents state =
         _studentForm
         unit
         StudentForm.component
-        { isSubmitting: state.isSubmitting }
+        { isSubmitting: state.isSubmitting
+        , seatPeriods: state.seatPeriods
+        }
         StudentFormOutput
     , HH.slot
         _studentList
         unit
         StudentList.component
         { volunteers: state.volunteers
+        , seatPeriods: state.seatPeriods
         , isLoading: state.isLoading
         , loadError: state.loadError
         }
@@ -216,8 +228,16 @@ handleAction = case _ of
     state <- H.get
     case state.masterDataType of
       Students -> do
-        result <- H.liftAff loadVolunteers
-        handleAction (VolunteersLoaded result)
+        periodsResult <- H.liftAff loadSeatPeriods
+        case periodsResult of
+          Left message -> H.modify_ _ { isLoading = false, loadError = Just message }
+          Right seatPeriods ->
+            if Array.null seatPeriods then
+              H.modify_ _ { isLoading = false, loadError = Just "資料庫尚未設定座位學期" }
+            else do
+              H.modify_ _ { seatPeriods = seatPeriods }
+              result <- H.liftAff loadVolunteers
+              handleAction (VolunteersLoaded result)
       Activities -> do
         result <- H.liftAff loadActivities
         handleAction (ActivitiesLoaded result)
@@ -407,6 +427,15 @@ loadActivities = do
       Left errors -> Left ("活動資料格式錯誤：" <> show errors)
       Right (decoded :: ActivitiesResponse) -> Right decoded.data
 
+loadSeatPeriods :: Aff (Either String (Array SeatPeriod))
+loadSeatPeriods = do
+  result <- AX.get ResponseFormat.string (apiUrl "/api/seat-periods")
+  pure case result of
+    Left error -> Left (AX.printError error)
+    Right response -> case readJSON response.body of
+      Left errors -> Left ("學期座位設定格式錯誤：" <> show errors)
+      Right (decoded :: SeatPeriodsResponse) -> Right decoded.data
+
 createVolunteer :: StudentForm.CreateVolunteerRequest -> Aff (Either String String)
 createVolunteer volunteerRq = case jsonParser (writeJSON volunteerRq) of
   Left error -> pure (Left error)
@@ -474,7 +503,7 @@ updateVolunteerAge id age =
     (writeJSON { age })
     "修改學生年齡"
 
-updateVolunteerSeat :: Int -> SeatPeriodType -> Maybe Seat -> Aff (Either String String)
+updateVolunteerSeat :: Int -> SeatPeriodId -> Maybe Seat -> Aff (Either String String)
 updateVolunteerSeat id period seat =
   let
     request = case seat of
@@ -486,7 +515,7 @@ updateVolunteerSeat id period seat =
           ( "/api/volunteer/"
               <> show id
               <> "/seat/"
-              <> toApiValue period
+              <> period
           )
       )
       (writeJSON request)

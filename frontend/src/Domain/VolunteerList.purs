@@ -11,13 +11,14 @@ module Domain.VolunteerList
   , toTableRows
   ) where
 
-import Prelude (class Show, compare, map, show, (/=))
+import Prelude (class Show, compare, map, show, (/=), (<>))
 import Data.Array as Array
 import Data.Foldable (intercalate)
 import Data.Maybe (Maybe(..))
+import Data.String.Common as String
 import Data.Ordering (Ordering(..))
 import Domain.Volunteer (Volunteer, getGrade, seatForPeriod, showSeat)
-import Domain.Seat (SeatPeriodType(..), toApiValue)
+import Domain.Seat (SeatPeriodId)
 
 newtype VolunteerList
   = VolunteerList (Array Volunteer)
@@ -40,8 +41,9 @@ add volunteer (VolunteerList volunteers) = VolunteerList (Array.snoc volunteers 
 removeById :: Int -> VolunteerList -> VolunteerList
 removeById id (VolunteerList volunteers) = VolunteerList (Array.filter (\volunteer -> volunteer.id /= id) volunteers)
 
-sortBySeat :: VolunteerList -> VolunteerList
-sortBySeat (VolunteerList volunteers) = VolunteerList (Array.sortBy compareVolunteerSeat volunteers)
+sortBySeat :: SeatPeriodId -> VolunteerList -> VolunteerList
+sortBySeat periodId (VolunteerList volunteers) =
+  VolunteerList (Array.sortBy (compareVolunteerSeat periodId) volunteers)
 
 sortByGrade :: VolunteerList -> VolunteerList
 sortByGrade (VolunteerList volunteers) = VolunteerList (Array.sortBy compareVolunteerGrade volunteers)
@@ -58,7 +60,8 @@ volunteerToRow volunteer =
   , volunteer.name
   , show volunteer.age
   , show (getGrade volunteer)
-  , showSeat (seatForPeriod Year114SecondSemester volunteer)
+  , String.joinWith ", "
+      (map (\assignment -> assignment.period <> ": " <> showSeat (Just assignment.seat)) volunteer.seats)
   ]
 
 compareVolunteerGrade :: Volunteer -> Volunteer -> Ordering
@@ -66,8 +69,8 @@ compareVolunteerGrade left right = case compare (getGrade left) (getGrade right)
   EQ -> compare left.name right.name
   ordering -> ordering
 
-compareVolunteerSeat :: Volunteer -> Volunteer -> Ordering
-compareVolunteerSeat left right = case compareMaybeSeat (seatForPeriod Year114SecondSemester left) (seatForPeriod Year114SecondSemester right) of
+compareVolunteerSeat :: SeatPeriodId -> Volunteer -> Volunteer -> Ordering
+compareVolunteerSeat periodId left right = case compareMaybeSeat (seatForPeriod periodId left) (seatForPeriod periodId right) of
   EQ -> compare left.name right.name
   ordering -> ordering
 

@@ -14,6 +14,7 @@ import Data.String.Common as String
 import Data.Time.Duration (Milliseconds(..))
 import Domain.Activity (Activity)
 import Domain.HourRecord (CopiedHourRecord, HourRecord)
+import Domain.Seat (SeatPeriod)
 import Domain.Volunteer (Volunteer)
 import Effect.Aff (Aff, delay)
 import Effect.Aff.Class (class MonadAff)
@@ -43,6 +44,7 @@ type Input
 type State
   = { activities :: Array Activity
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , records :: Array HourRecord
     , historyVolunteerIds :: Array Int
     , historyActivityIds :: Array Int
@@ -63,6 +65,7 @@ type State
 type PageData
   = { activities :: Array Activity
     , volunteers :: Array Volunteer
+    , seatPeriods :: Array SeatPeriod
     , records :: Array HourRecord
     , totalRecords :: Int
     , defaultYear :: Int
@@ -83,6 +86,12 @@ type VolunteersResponse
   = { success :: Boolean
     , message :: String
     , data :: Array Volunteer
+    }
+
+type SeatPeriodsResponse
+  = { success :: Boolean
+    , message :: String
+    , data :: Array SeatPeriod
     }
 
 type HourRecordsResponse
@@ -135,6 +144,7 @@ initialState :: State
 initialState =
   { activities: []
   , volunteers: []
+  , seatPeriods: []
   , records: []
   , historyVolunteerIds: []
   , historyActivityIds: []
@@ -183,6 +193,7 @@ render state =
         HourRecordForm.component
         { activities: state.activities
         , volunteers: state.volunteers
+        , seatPeriods: state.seatPeriods
         , defaultYear: state.defaultYear
         , isSubmitting: state.isSubmitting
         , copiedRecord: state.copiedRecord
@@ -197,6 +208,7 @@ render state =
         { activities: state.activities
         , records: state.records
         , volunteers: state.volunteers
+        , seatPeriods: state.seatPeriods
         , draftFilterVolunteerIds: state.historyVolunteerIds
         , draftFilterActivityIds: state.historyActivityIds
         , totalRecords: state.totalRecords
@@ -248,6 +260,7 @@ handleAction = case _ of
         _
           { activities = pageData.activities
           , volunteers = pageData.volunteers
+          , seatPeriods = pageData.seatPeriods
           , records = pageData.records
           , totalRecords = pageData.totalRecords
           , defaultYear = pageData.defaultYear
@@ -405,21 +418,29 @@ loadPageData = do
       case volunteersResult of
         Left message -> pure (Left message)
         Right volunteers -> do
-          yearResult <- loadDefaultYear
-          case yearResult of
+          seatPeriodsResult <- loadSeatPeriods
+          case seatPeriodsResult of
             Left message -> pure (Left message)
-            Right defaultYear -> do
-              overviewResult <- loadRecordOverview [] []
-              pure case overviewResult of
-                Left message -> Left message
-                Right overview ->
-                  Right
-                    { activities
-                    , volunteers
-                    , records: overview.records
-                    , totalRecords: overview.totalRecords
-                    , defaultYear
-                    }
+            Right seatPeriods ->
+              if Array.null seatPeriods then
+                pure (Left "資料庫尚未設定座位學期")
+              else do
+                yearResult <- loadDefaultYear
+                case yearResult of
+                  Left message -> pure (Left message)
+                  Right defaultYear -> do
+                    overviewResult <- loadRecordOverview [] []
+                    pure case overviewResult of
+                      Left message -> Left message
+                      Right overview ->
+                        Right
+                          { activities
+                          , volunteers
+                          , seatPeriods
+                          , records: overview.records
+                          , totalRecords: overview.totalRecords
+                          , defaultYear
+                          }
 
 loadActivities :: Aff (Either String (Array Activity))
 loadActivities = do
@@ -438,6 +459,15 @@ loadVolunteers = do
     Right response -> case readJSON response.body of
       Left errors -> Left ("學生資料格式錯誤：" <> show errors)
       Right (decoded :: VolunteersResponse) -> Right decoded.data
+
+loadSeatPeriods :: Aff (Either String (Array SeatPeriod))
+loadSeatPeriods = do
+  result <- AX.get ResponseFormat.string (apiUrl "/api/seat-periods")
+  pure case result of
+    Left error -> Left (AX.printError error)
+    Right response -> case readJSON response.body of
+      Left errors -> Left ("學期座位設定格式錯誤：" <> show errors)
+      Right (decoded :: SeatPeriodsResponse) -> Right decoded.data
 
 loadDefaultYear :: Aff (Either String Int)
 loadDefaultYear = do

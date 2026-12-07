@@ -5,14 +5,14 @@ module Widget.SeatPicker
 
 import Prelude
 import Data.Maybe (fromMaybe)
-import Domain.Seat (PodiumDirection(..), Seat, SeatPeriodType, deltaCol, podiumDirectionForPeriod, seatsForPeriod)
+import Domain.Seat (Seat, SeatPeriod, deltaCol, podiumDirectionForPeriod, seatsForPeriod)
 import Domain.StageAction (StageAction)
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 
-renderSeatPickerLayout :: forall action slots m. SeatPeriodType -> Array (StageAction action) -> (Seat -> H.ComponentHTML action slots m) -> H.ComponentHTML action slots m
+renderSeatPickerLayout :: forall action slots m. SeatPeriod -> Array (StageAction action) -> (Seat -> H.ComponentHTML action slots m) -> H.ComponentHTML action slots m
 renderSeatPickerLayout period seatStageActions renderSeat =
   HH.div
     [ HP.classes
@@ -45,7 +45,7 @@ renderSeatStage seatStageActions =
         (map renderStageAction seatStageActions)
     ]
 
-renderSeatGrid :: forall action slots m. SeatPeriodType -> (Seat -> H.ComponentHTML action slots m) -> H.ComponentHTML action slots m
+renderSeatGrid :: forall action slots m. SeatPeriod -> (Seat -> H.ComponentHTML action slots m) -> H.ComponentHTML action slots m
 renderSeatGrid period renderSeat =
   HH.div
     [ HP.classes
@@ -59,9 +59,10 @@ renderSeatGrid period renderSeat =
     ]
     (map renderSeat (seatsForPeriod period))
 
-directionClass :: PodiumDirection -> String
+directionClass :: String -> String
 directionClass = case _ of
-  Top -> "seat-layout-top"
-  Bottom -> "seat-layout-bottom"
-  Left -> "seat-layout-left"
-  Right -> "seat-layout-right"
+  "TOP" -> "seat-layout-top"
+  "BOTTOM" -> "seat-layout-bottom"
+  "LEFT" -> "seat-layout-left"
+  "RIGHT" -> "seat-layout-right"
+  _ -> "seat-layout-top"

@@ -11,7 +11,7 @@ module Domain.Volunteer
   , showSeat
   ) where
 
-import Prelude (class Eq, map, show, (*), (+), (-), (==), (<>))
+import Prelude (map, show, (*), (+), (-), (==), (<>))
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Domain.Seat as Seat
@@ -37,10 +37,10 @@ foreign import formatUpdatedAt ::
   , time :: String
   }
 
-seatForPeriod :: Seat.SeatPeriodType -> Volunteer -> Maybe Seat.Seat
-seatForPeriod periodType volunteer =
+seatForPeriod :: Seat.SeatPeriodId -> Volunteer -> Maybe Seat.Seat
+seatForPeriod periodId volunteer =
   map _.seat
-    (Array.find (\assignment -> assignment.period == Seat.toApiValue periodType) volunteer.seats)
+    (Array.find (\assignment -> assignment.period == periodId) volunteer.seats)
 
 ageToGradeLabel :: Int -> String
 ageToGradeLabel = case _ of
@@ -76,7 +76,7 @@ showSeat = case _ of
   Just seat -> show seat.row <> "-" <> show seat.col
   Nothing -> "-"
 
-displayVolunteer :: Seat.SeatPeriodType -> Volunteer -> String
+displayVolunteer :: Seat.SeatPeriod -> Volunteer -> String
 displayVolunteer period volunteer =
   volunteer.name
     <> " ("
@@ -84,5 +84,5 @@ displayVolunteer period volunteer =
     <> ", grade "
     <> show (getGrade volunteer)
     <> ", seat "
-    <> showSeat (seatForPeriod period volunteer)
+    <> showSeat (seatForPeriod period.id volunteer)
     <> ")"

@@ -8,7 +8,7 @@ module Widget.SeatTable.Selection
 import Prelude
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
-import Domain.Seat (Seat, SeatPeriodType)
+import Domain.Seat (Seat, SeatPeriodId)
 import Domain.Volunteer (Volunteer, getGrade, seatForPeriod)
 import Halogen as H
 import Halogen.HTML as HH
@@ -17,7 +17,7 @@ import Halogen.HTML.Properties as HP
 seatLabel :: Seat -> String
 seatLabel seat = show seat.row <> "-" <> show seat.col
 
-volunteerAtSeat :: SeatPeriodType -> Seat -> Array Volunteer -> Maybe Volunteer
+volunteerAtSeat :: SeatPeriodId -> Seat -> Array Volunteer -> Maybe Volunteer
 volunteerAtSeat period seat = Array.find (\volunteer -> seatForPeriod period volunteer == Just seat)
 
 volunteerWithGrade :: Volunteer -> String
